@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register Student — Smart Attendance System</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .capture-area {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            align-items: start;
+        }
+        @media(max-width:640px){ .capture-area{grid-template-columns:1fr;} }
+
+        .captured-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .captured-thumb {
+            width: 60px;
+            height: 60px;
+            border-radius: 8px;
+            object-fit: cover;
+            border: 2px solid var(--border);
+        }
+
+        .captured-thumb.selected {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(37,99,235,0.25);
+        }
+
+        .webcam-status {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 99px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <a class="navbar-brand" href="/dashboard.html">
+        <div class="logo-icon">👁</div>
+        Smart Attendance
+    </a>
+    <ul class="navbar-nav">
+        <li><a href="/dashboard.html" data-page="dashboard">📊 Dashboard</a></li>
+        <li><a href="/register-student.html" data-page="register">➕ Register Student</a></li>
+        <li><a href="/attendance.html" data-page="attendance">📷 Mark Attendance</a></li>
+        <li><a href="/view-attendance.html" data-page="records">📋 Records</a></li>
+    </ul>
+    <div class="navbar-right">
+        <span class="text-sm text-muted">👤 <strong id="navUsername">Admin</strong></span>
+        <button class="btn-logout" id="logoutBtn">🚪 Logout</button>
+    </div>
+</nav>
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1 class="page-title">➕ Register New Student</h1>
+        <p class="page-subtitle">Fill in student details and capture a face photo for recognition</p>
+    </div>
+
+    <div id="alertBox"></div>
+
+    <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:24px;align-items:start">
+
+        <!-- Student Details Form -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">👤 Student Information</div>
+            </div>
+
+            <form id="registerForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="name">Full Name <span class="required">*</span></label>
+                        <input type="text" id="name" class="form-control"
+                               placeholder="e.g. Rahul Sharma" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="rollNumber">Roll Number <span class="required">*</span></label>
+                        <input type="text" id="rollNumber" class="form-control"
+                               placeholder="e.g. CS2024001" required>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="email">Email</label>
+                        <input type="email" id="email" class="form-control"
+                               placeholder="student@example.com">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="department">Department</label>
+                        <select id="department" class="form-control">
+                            <option value="">Select Department</option>
+                            <option value="Computer Science">Computer Science</option>
+                            <option value="Information Technology">Information Technology</option>
+                            <option value="Electronics">Electronics</option>
+                            <option value="Mechanical">Mechanical</option>
+                            <option value="Civil">Civil</option>
+                            <option value="Electrical">Electrical</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Face Photo <span class="required">*</span></label>
+                    <p class="text-muted text-sm mb-4">Capture using webcam or upload an image file.</p>
+
+                    <!-- Tabs -->
+                    <div style="display:flex;gap:8px;margin-bottom:14px">
+                        <button type="button" class="btn btn-primary btn-sm" id="tabWebcam"
+                                onclick="switchTab('webcam')">📷 Use Webcam</button>
+                        <button type="button" class="btn btn-outline btn-sm" id="tabUpload"
+                                onclick="switchTab('upload')">📁 Upload File</button>
+                    </div>
+
+                    <!-- Webcam Tab -->
+                    <div id="webcamTab">
+                        <div class="capture-area">
+                            <div>
+                                <div class="webcam-container" style="max-width:300px">
+                                    <video id="webcam" autoplay muted playsinline></video>
+                                    <canvas id="canvas" style="display:none"></canvas>
+                                    <div class="webcam-status" id="camStatus">⏳ Starting...</div>
+                                </div>
+                                <div style="display:flex;gap:8px;margin-top:10px">
+                                    <button type="button" class="btn btn-primary btn-sm" id="captureBtn"
+                                            onclick="capturePhoto()">📸 Capture</button>
+                                    <button type="button" class="btn btn-outline btn-sm"
+                                            onclick="startWebcam()">🔄 Restart</button>
+                                </div>
+                            </div>
+                            <div>
+                                <p class="text-sm" style="font-weight:600;margin-bottom:8px">Captured Photos</p>
+                                <div class="captured-list" id="capturedList">
+                                    <p class="text-muted text-sm">No photos captured yet</p>
+                                </div>
+                                <p class="text-sm text-muted mt-2">Click a photo to select it as the profile face.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Upload Tab -->
+                    <div id="uploadTab" class="hidden">
+                        <input type="file" id="faceFile" accept="image/*" class="form-control"
+                               onchange="previewUpload(event)">
+                        <div class="upload-preview" id="uploadPreview" onclick="document.getElementById('faceFile').click()">
+                            <span style="font-size:32px">📷</span>
+                        </div>
+                        <p class="text-muted text-sm text-center">Click to choose or drag an image here</p>
+                    </div>
+                </div>
+
+                <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
+                    <button type="submit" class="btn btn-success btn-full" id="submitBtn">
+                        ✅ Register Student
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Students List -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">👥 Registered Students</div>
+                <span class="badge badge-info" id="studentCount">0</span>
+            </div>
+            <div id="studentList" style="max-height:480px;overflow-y:auto">
+                <div class="text-center text-muted" style="padding:20px">Loading...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+    requireAuth();
+    setupNavbar('register');
+
+    let stream = null;
+    let capturedPhotos = [];
+    let selectedPhotoIndex = -1;
+    let activeTab = 'webcam';
+
+    // ---- Tab switching ----
+    function switchTab(tab) {
+        activeTab = tab;
+        document.getElementById('webcamTab').classList.toggle('hidden', tab !== 'webcam');
+        document.getElementById('uploadTab').classList.toggle('hidden', tab !== 'upload');
+        document.getElementById('tabWebcam').className = tab === 'webcam' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+        document.getElementById('tabUpload').className = tab === 'upload' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+        if (tab === 'webcam') startWebcam();
+    }
+
+    // ---- Webcam ----
+    async function startWebcam() {
+        try {
+            if (stream) { stream.getTracks().forEach(t => t.stop()); }
+            stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+            document.getElementById('webcam').srcObject = stream;
+            document.getElementById('camStatus').textContent = '🟢 Camera On';
+        } catch (err) {
+            document.getElementById('camStatus').textContent = '🔴 Camera Error';
+            showAlert('alertBox', 'warning', 'Camera not accessible. Please use the Upload option.');
+        }
+    }
+
+    function capturePhoto() {
+        const video = document.getElementById('webcam');
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+        capturedPhotos.unshift(dataUrl);
+        selectedPhotoIndex = 0;
+        renderCapturedPhotos();
+    }
+
+    function renderCapturedPhotos() {
+        const container = document.getElementById('capturedList');
+        if (capturedPhotos.length === 0) {
+            container.innerHTML = '<p class="text-muted text-sm">No photos captured yet</p>';
+            return;
+        }
+        container.innerHTML = capturedPhotos.map((p, i) => `
+            <img src="${p}" class="captured-thumb ${i === selectedPhotoIndex ? 'selected' : ''}"
+                 onclick="selectPhoto(${i})" title="Click to select">
+        `).join('');
+    }
+
+    function selectPhoto(index) {
+        selectedPhotoIndex = index;
+        renderCapturedPhotos();
+    }
+
+    // ---- Upload Preview ----
+    function previewUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const preview = document.getElementById('uploadPreview');
+            preview.innerHTML = `<img src="${ev.target.result}" alt="Preview">`;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // ---- Form Submit ----
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearAlert('alertBox');
+
+        const name = document.getElementById('name').value.trim();
+        const rollNumber = document.getElementById('rollNumber').value.trim();
+
+        if (!name || !rollNumber) {
+            showAlert('alertBox', 'danger', 'Name and Roll Number are required.');
+            return;
+        }
+
+        // Check face data
+        let faceBlob = null;
+        if (activeTab === 'webcam') {
+            if (selectedPhotoIndex < 0 || capturedPhotos.length === 0) {
+                showAlert('alertBox', 'danger', 'Please capture at least one face photo.');
+                return;
+            }
+            // Convert base64 to blob
+            const dataUrl = capturedPhotos[selectedPhotoIndex];
+            const res = await fetch(dataUrl);
+            faceBlob = await res.blob();
+        } else {
+            const fileInput = document.getElementById('faceFile');
+            if (!fileInput.files[0]) {
+                showAlert('alertBox', 'danger', 'Please upload a face image.');
+                return;
+            }
+            faceBlob = fileInput.files[0];
+        }
+
+        setLoading('submitBtn', true);
+
+        const formData = new FormData();
+        formData.append('name', name);
+        formData.append('rollNumber', rollNumber);
+        formData.append('email', document.getElementById('email').value.trim());
+        formData.append('department', document.getElementById('department').value);
+        formData.append('faceImage', faceBlob, 'face.jpg');
+
+        try {
+            const result = await apiFormPost('/students/register', formData);
+
+            if (result && result.success) {
+                showAlert('alertBox', 'success',
+                    `✅ Student "${result.data.name}" registered successfully!`);
+                document.getElementById('registerForm').reset();
+                capturedPhotos = [];
+                selectedPhotoIndex = -1;
+                renderCapturedPhotos();
+                document.getElementById('uploadPreview').innerHTML = '<span style="font-size:32px">📷</span>';
+                loadStudents();
+            } else {
+                showAlert('alertBox', 'danger', result?.message || 'Registration failed.');
+            }
+        } catch (err) {
+            showAlert('alertBox', 'danger', 'Network error. Please try again.');
+        }
+
+        setLoading('submitBtn', false);
+    });
+
+    // ---- Load Students ----
+    async function loadStudents() {
+        const result = await apiGet('/students');
+        const container = document.getElementById('studentList');
+
+        if (!result || !result.success || result.data.length === 0) {
+            container.innerHTML = '<div class="text-center text-muted" style="padding:20px">No students registered yet</div>';
+            document.getElementById('studentCount').textContent = '0';
+            return;
+        }
+
+        document.getElementById('studentCount').textContent = result.data.length;
+        container.innerHTML = result.data.map(s => `
+            <div style="display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border)">
+                <div class="avatar">${getInitials(s.name)}</div>
+                <div style="flex:1;min-width:0">
+                    <div style="font-weight:500;font-size:14px">${s.name}</div>
+                    <div class="text-muted text-sm">${s.rollNumber} · ${s.department || 'N/A'}</div>
+                </div>
+                <span class="badge ${s.hasFaceData ? 'badge-success' : 'badge-warning'}">
+                    ${s.hasFaceData ? '✅ Face' : '⚠️ No Face'}
+                </span>
+            </div>
+        `).join('');
+    }
+
+    // Init
+    startWebcam();
+    loadStudents();
+</script>
+</body>
+</html>

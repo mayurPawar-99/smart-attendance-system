@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — Smart Attendance System</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar">
+    <a class="navbar-brand" href="/dashboard.html">
+        <div class="logo-icon">👁</div>
+        Smart Attendance
+    </a>
+    <ul class="navbar-nav">
+        <li><a href="/dashboard.html" data-page="dashboard">📊 Dashboard</a></li>
+        <li><a href="/register-student.html" data-page="register">➕ Register Student</a></li>
+        <li><a href="/attendance.html" data-page="attendance">📷 Mark Attendance</a></li>
+        <li><a href="/view-attendance.html" data-page="records">📋 Records</a></li>
+    </ul>
+    <div class="navbar-right">
+        <span class="text-sm text-muted">👤 <strong id="navUsername">Admin</strong></span>
+        <button class="btn-logout" id="logoutBtn">🚪 Logout</button>
+    </div>
+</nav>
+
+<div class="page-wrapper">
+    <!-- Page Header -->
+    <div class="page-header flex justify-between items-center">
+        <div>
+            <h1 class="page-title">Dashboard</h1>
+            <p class="page-subtitle" id="todayDate">Today: Loading...</p>
+        </div>
+        <a href="/attendance.html" class="btn btn-primary">📷 Mark Attendance</a>
+    </div>
+
+    <!-- Stats Grid -->
+    <div class="stats-grid" id="statsGrid">
+        <div class="stat-card">
+            <div class="stat-icon blue">👥</div>
+            <div>
+                <div class="stat-value" id="totalStudents">—</div>
+                <div class="stat-label">Total Students</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon green">✅</div>
+            <div>
+                <div class="stat-value" id="presentToday">—</div>
+                <div class="stat-label">Present Today</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon red">❌</div>
+            <div>
+                <div class="stat-value" id="absentToday">—</div>
+                <div class="stat-label">Absent Today</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon yellow">📈</div>
+            <div>
+                <div class="stat-value" id="attendancePct">—</div>
+                <div class="stat-label">Attendance %</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Today's Attendance Table -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">📋 Today's Attendance</div>
+            <a href="/view-attendance.html" class="btn btn-outline btn-sm">View All Records</a>
+        </div>
+
+        <div id="alertBox"></div>
+
+        <div id="loadingMsg" class="text-center text-muted" style="padding: 30px">
+            Loading attendance...
+        </div>
+
+        <div class="table-wrapper hidden" id="tableWrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Student</th>
+                        <th>Roll Number</th>
+                        <th>Department</th>
+                        <th>Status</th>
+                        <th>Marked At</th>
+                    </tr>
+                </thead>
+                <tbody id="attendanceBody"></tbody>
+            </table>
+        </div>
+
+        <div id="emptyMsg" class="status-box hidden" style="margin-top:16px">
+            <p style="font-size:32px;margin-bottom:8px">📭</p>
+            <p style="font-weight:600">No attendance marked today yet</p>
+            <p class="text-muted text-sm">Use the face recognition system to mark attendance.</p>
+            <a href="/attendance.html" class="btn btn-primary btn-sm" style="margin-top:12px">
+                Go to Attendance
+            </a>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:20px">
+        <a href="/register-student.html" class="card" style="text-decoration:none;text-align:center;transition:box-shadow 0.15s" 
+           onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,0.1)'" 
+           onmouseout="this.style.boxShadow=''">
+            <div style="font-size:36px;margin-bottom:10px">➕</div>
+            <div style="font-weight:600">Register Student</div>
+            <div class="text-muted text-sm">Add new student with face data</div>
+        </a>
+        <a href="/attendance.html" class="card" style="text-decoration:none;text-align:center;transition:box-shadow 0.15s"
+           onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,0.1)'"
+           onmouseout="this.style.boxShadow=''">
+            <div style="font-size:36px;margin-bottom:10px">📷</div>
+            <div style="font-weight:600">Mark Attendance</div>
+            <div class="text-muted text-sm">Use webcam face recognition</div>
+        </a>
+        <a href="/view-attendance.html" class="card" style="text-decoration:none;text-align:center;transition:box-shadow 0.15s"
+           onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,0.1)'"
+           onmouseout="this.style.boxShadow=''">
+            <div style="font-size:36px;margin-bottom:10px">📋</div>
+            <div style="font-weight:600">View Records</div>
+            <div class="text-muted text-sm">Browse and filter attendance</div>
+        </a>
+    </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+    requireAuth();
+    setupNavbar('dashboard');
+
+    document.getElementById('todayDate').textContent =
+        'Today: ' + new Date().toLocaleDateString('en-IN', {
+            weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+        });
+
+    async function loadDashboard() {
+        try {
+            // Load stats
+            const statsRes = await apiGet('/attendance/stats');
+            if (statsRes && statsRes.success) {
+                const s = statsRes.data;
+                document.getElementById('totalStudents').textContent = s.totalStudents;
+                document.getElementById('presentToday').textContent = s.presentToday;
+                document.getElementById('absentToday').textContent = s.absentToday;
+                document.getElementById('attendancePct').textContent = s.attendancePercentageToday + '%';
+            }
+
+            // Load today's attendance
+            const today = todayISO();
+            const attRes = await apiGet(`/attendance/date?date=${today}`);
+            document.getElementById('loadingMsg').classList.add('hidden');
+
+            if (attRes && attRes.success && attRes.data.length > 0) {
+                document.getElementById('tableWrapper').classList.remove('hidden');
+                const tbody = document.getElementById('attendanceBody');
+                tbody.innerHTML = attRes.data.map((r, i) => `
+                    <tr>
+                        <td class="text-muted text-sm">${i + 1}</td>
+                        <td>
+                            <div class="flex items-center gap-2">
+                                <div class="avatar">${getInitials(r.studentName)}</div>
+                                <span style="font-weight:500">${r.studentName}</span>
+                            </div>
+                        </td>
+                        <td><code>${r.rollNumber}</code></td>
+                        <td class="text-muted">${r.department || '-'}</td>
+                        <td>${statusBadge(r.status)}</td>
+                        <td class="text-muted text-sm">${formatDateTime(r.markedAt)}</td>
+                    </tr>
+                `).join('');
+            } else {
+                document.getElementById('emptyMsg').classList.remove('hidden');
+            }
+        } catch (err) {
+            showAlert('alertBox', 'danger', 'Failed to load dashboard data.');
+            document.getElementById('loadingMsg').classList.add('hidden');
+        }
+    }
+
+    loadDashboard();
+</script>
+</body>
+</html>

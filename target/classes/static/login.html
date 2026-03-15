@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login — Smart Attendance System</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-logo">
+            <div class="logo-circle">👁</div>
+            <h1>Smart Attendance</h1>
+            <p>Face Recognition Attendance System</p>
+        </div>
+
+        <div id="alertBox"></div>
+
+        <form id="loginForm">
+            <div class="form-group">
+                <label class="form-label" for="username">
+                    Username <span class="required">*</span>
+                </label>
+                <input type="text" id="username" class="form-control"
+                       placeholder="Enter your username" required autocomplete="username">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="password">
+                    Password <span class="required">*</span>
+                </label>
+                <input type="password" id="password" class="form-control"
+                       placeholder="Enter your password" required autocomplete="current-password">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full btn-lg" id="loginBtn">
+                🔐 Login
+            </button>
+        </form>
+
+        <p class="text-center text-muted text-sm mt-4">
+            Default credentials: <strong>admin</strong> / <strong>admin123</strong>
+        </p>
+    </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+    // Redirect if already logged in
+    if (getToken()) window.location.href = '/dashboard.html';
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearAlert('alertBox');
+        setLoading('loginBtn', true);
+
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+
+        try {
+            const result = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            const data = await result.json();
+
+            if (data.success && data.data && data.data.token) {
+                setToken(data.data.token);
+                setUsername(data.data.username);
+                window.location.href = '/dashboard.html';
+            } else {
+                showAlert('alertBox', 'danger', data.message || 'Login failed. Please try again.');
+                setLoading('loginBtn', false);
+            }
+        } catch (err) {
+            showAlert('alertBox', 'danger', 'Server error. Please ensure the server is running.');
+            setLoading('loginBtn', false);
+        }
+    });
+</script>
+</body>
+</html>

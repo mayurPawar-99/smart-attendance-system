@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mark Attendance — Smart Attendance System</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .attendance-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            align-items: start;
+        }
+        @media(max-width:768px) { .attendance-layout { grid-template-columns:1fr; } }
+
+        .recognition-result {
+            padding: 20px;
+            border-radius: var(--radius-lg);
+            text-align: center;
+            border: 2px solid var(--border);
+            background: var(--gray-light);
+            min-height: 180px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+
+        .recognition-result.success {
+            border-color: var(--success);
+            background: var(--success-light);
+        }
+
+        .recognition-result.error {
+            border-color: var(--danger);
+            background: var(--danger-light);
+        }
+
+        .result-icon { font-size: 48px; margin-bottom: 10px; }
+
+        .result-name {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--dark);
+        }
+
+        .result-roll {
+            font-size: 14px;
+            color: var(--secondary);
+            margin-top: 4px;
+        }
+
+        .confidence-bar {
+            width: 100%;
+            height: 6px;
+            background: var(--border);
+            border-radius: 99px;
+            margin-top: 12px;
+            overflow: hidden;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            background: var(--success);
+            border-radius: 99px;
+            transition: width 0.4s;
+        }
+
+        .mode-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .recent-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .recent-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px;
+            border-radius: var(--radius);
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to   { opacity: 1; transform: translateX(0); }
+        }
+
+        .scan-btn {
+            width: 100%;
+            padding: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+        }
+
+        #scanBtn.scanning {
+            background: var(--warning);
+            animation: pulse 1.2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%,100% { opacity: 1; }
+            50%      { opacity: 0.75; }
+        }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <a class="navbar-brand" href="/dashboard.html">
+        <div class="logo-icon">👁</div>
+        Smart Attendance
+    </a>
+    <ul class="navbar-nav">
+        <li><a href="/dashboard.html" data-page="dashboard">📊 Dashboard</a></li>
+        <li><a href="/register-student.html" data-page="register">➕ Register Student</a></li>
+        <li><a href="/attendance.html" data-page="attendance">📷 Mark Attendance</a></li>
+        <li><a href="/view-attendance.html" data-page="records">📋 Records</a></li>
+    </ul>
+    <div class="navbar-right">
+        <span class="text-sm text-muted">👤 <strong id="navUsername">Admin</strong></span>
+        <button class="btn-logout" id="logoutBtn">🚪 Logout</button>
+    </div>
+</nav>
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1 class="page-title">📷 Mark Attendance</h1>
+        <p class="page-subtitle" id="currentDate">Loading date...</p>
+    </div>
+
+    <!-- Mode Tabs -->
+    <div class="mode-tabs">
+        <button class="btn btn-primary btn-sm" id="tabFace" onclick="switchMode('face')">
+            📷 Face Recognition
+        </button>
+        <button class="btn btn-outline btn-sm" id="tabManual" onclick="switchMode('manual')">
+            ✏️ Manual Entry
+        </button>
+    </div>
+
+    <!-- Face Recognition Mode -->
+    <div id="faceMode">
+        <div class="attendance-layout">
+
+            <!-- Webcam Panel -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">🎥 Webcam</div>
+                    <span class="badge badge-info" id="camStatusBadge">Starting...</span>
+                </div>
+
+                <div class="webcam-container" style="margin-bottom:16px">
+                    <video id="webcam" autoplay muted playsinline></video>
+                    <canvas id="canvas" style="display:none"></canvas>
+                    <div class="face-guide"></div>
+                </div>
+
+                <button class="btn btn-primary scan-btn" id="scanBtn" onclick="scanFace()">
+                    🔍 Scan & Mark Attendance
+                </button>
+
+                <p class="text-center text-muted text-sm mt-2">
+                    Position your face within the guide circle and click Scan
+                </p>
+
+                <div style="margin-top:12px;display:flex;gap:8px">
+                    <button class="btn btn-outline btn-sm" onclick="startWebcam()">🔄 Restart Camera</button>
+                    <label class="btn btn-outline btn-sm" style="cursor:pointer">
+                        📁 Upload Image
+                        <input type="file" accept="image/*" id="imageUpload" style="display:none"
+                               onchange="scanUploadedImage(event)">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Result + Recent Panel -->
+            <div style="display:flex;flex-direction:column;gap:16px">
+                <!-- Recognition Result -->
+                <div class="card">
+                    <div class="card-title" style="margin-bottom:14px">Recognition Result</div>
+                    <div class="recognition-result" id="resultBox">
+                        <div class="result-icon">👤</div>
+                        <div style="color:var(--secondary)">Scan a face to get started</div>
+                    </div>
+                </div>
+
+                <!-- Recent Attendance -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">⏱ Recent Marks</div>
+                        <span class="badge badge-success" id="recentCount">0</span>
+                    </div>
+                    <div class="recent-list" id="recentList">
+                        <div class="text-center text-muted text-sm" style="padding:16px">
+                            No attendance marked yet today
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Manual Entry Mode -->
+    <div id="manualMode" class="hidden">
+        <div class="card" style="max-width:560px">
+            <div class="card-header">
+                <div class="card-title">✏️ Manual Attendance Entry</div>
+            </div>
+
+            <div id="manualAlert"></div>
+
+            <form id="manualForm">
+                <div class="form-group">
+                    <label class="form-label">Student <span class="required">*</span></label>
+                    <select id="studentSelect" class="form-control" required>
+                        <option value="">Select a student</option>
+                    </select>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label">Date <span class="required">*</span></label>
+                        <input type="date" id="attendanceDate" class="form-control"
+                               value="" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Status <span class="required">*</span></label>
+                        <select id="attendanceStatus" class="form-control">
+                            <option value="PRESENT">✅ Present</option>
+                            <option value="ABSENT">❌ Absent</option>
+                            <option value="LATE">⚠️ Late</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success btn-full" id="manualSubmitBtn">
+                    ✅ Mark Attendance
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+    requireAuth();
+    setupNavbar('attendance');
+
+    document.getElementById('currentDate').textContent =
+        new Date().toLocaleDateString('en-IN', {
+            weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+        });
+
+    document.getElementById('attendanceDate').value = todayISO();
+
+    let stream = null;
+    let isScanning = false;
+    let recentMarks = [];
+
+    // ---- Mode switching ----
+    function switchMode(mode) {
+        document.getElementById('faceMode').classList.toggle('hidden', mode !== 'face');
+        document.getElementById('manualMode').classList.toggle('hidden', mode !== 'manual');
+        document.getElementById('tabFace').className = mode === 'face' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+        document.getElementById('tabManual').className = mode === 'manual' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+        if (mode === 'face') startWebcam();
+    }
+
+    // ---- Webcam ----
+    async function startWebcam() {
+        try {
+            if (stream) stream.getTracks().forEach(t => t.stop());
+            stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+            document.getElementById('webcam').srcObject = stream;
+            document.getElementById('camStatusBadge').textContent = '🟢 Live';
+            document.getElementById('camStatusBadge').className = 'badge badge-success';
+        } catch (err) {
+            document.getElementById('camStatusBadge').textContent = '🔴 Error';
+            document.getElementById('camStatusBadge').className = 'badge badge-danger';
+        }
+    }
+
+    // ---- Capture and send frame ----
+    async function scanFace() {
+        if (isScanning) return;
+        isScanning = true;
+
+        const btn = document.getElementById('scanBtn');
+        btn.classList.add('scanning');
+        btn.textContent = '⏳ Scanning...';
+        btn.disabled = true;
+
+        const video = document.getElementById('webcam');
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        const base64 = canvas.toDataURL('image/jpeg', 0.85);
+
+        await sendImageForRecognition(base64);
+
+        btn.classList.remove('scanning');
+        btn.textContent = '🔍 Scan & Mark Attendance';
+        btn.disabled = false;
+        isScanning = false;
+    }
+
+    async function scanUploadedImage(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+            await sendImageForRecognition(ev.target.result);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    async function sendImageForRecognition(base64Image) {
+        setResultBox('scanning', '⏳', 'Recognizing face...', '', null);
+
+        try {
+            const result = await apiPost('/attendance/recognize', { imageData: base64Image });
+
+            if (!result) return;
+
+            if (result.success && result.data && result.data.recognized) {
+                const d = result.data;
+                const alreadyMarked = d.alreadyMarked;
+
+                setResultBox(
+                    alreadyMarked ? 'info' : 'success',
+                    alreadyMarked ? '🔁' : '✅',
+                    d.studentName,
+                    `${d.rollNumber} · Confidence: ${Math.round((d.confidence || 0) * 100)}%`,
+                    d.confidence,
+                    alreadyMarked ? 'Already marked today' : 'Attendance Marked!'
+                );
+
+                if (!alreadyMarked) {
+                    addRecentMark(d);
+                }
+            } else {
+                setResultBox('error', '❌', 'Not Recognized',
+                    result.data?.message || 'No matching face found in database', null);
+            }
+        } catch (err) {
+            setResultBox('error', '🔴', 'Error', 'Failed to connect to server', null);
+        }
+    }
+
+    function setResultBox(type, icon, name, detail, confidence, tag = '') {
+        const box = document.getElementById('resultBox');
+        const colorMap = { success: 'success', error: 'error', scanning: '', info: 'success' };
+        box.className = `recognition-result ${colorMap[type] || ''}`;
+
+        const confPct = confidence != null ? Math.round(confidence * 100) : null;
+        box.innerHTML = `
+            <div class="result-icon">${icon}</div>
+            <div class="result-name">${name}</div>
+            ${detail ? `<div class="result-roll">${detail}</div>` : ''}
+            ${tag ? `<span class="badge badge-success" style="margin-top:8px">${tag}</span>` : ''}
+            ${confPct != null ? `
+                <div class="confidence-bar" style="width:100%;margin-top:14px">
+                    <div class="confidence-fill" style="width:${confPct}%"></div>
+                </div>
+                <div class="text-sm text-muted" style="margin-top:4px">${confPct}% match</div>
+            ` : ''}
+        `;
+    }
+
+    function addRecentMark(data) {
+        recentMarks.unshift({ ...data, time: new Date() });
+        document.getElementById('recentCount').textContent = recentMarks.length;
+
+        const list = document.getElementById('recentList');
+        list.innerHTML = recentMarks.map(m => `
+            <div class="recent-item">
+                <div class="avatar">${getInitials(m.studentName)}</div>
+                <div style="flex:1">
+                    <div style="font-weight:500;font-size:14px">${m.studentName}</div>
+                    <div class="text-muted text-sm">${m.rollNumber}</div>
+                </div>
+                <div class="text-sm text-muted">
+                    ${m.time.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // ---- Manual Form ----
+    async function loadStudents() {
+        const result = await apiGet('/students');
+        if (!result || !result.success) return;
+
+        const select = document.getElementById('studentSelect');
+        result.data.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = `${s.name} (${s.rollNumber})`;
+            select.appendChild(opt);
+        });
+    }
+
+    document.getElementById('manualForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearAlert('manualAlert');
+        setLoading('manualSubmitBtn', true);
+
+        const studentId = parseInt(document.getElementById('studentSelect').value);
+        const date = document.getElementById('attendanceDate').value;
+        const status = document.getElementById('attendanceStatus').value;
+
+        if (!studentId || !date) {
+            showAlert('manualAlert', 'danger', 'Please select a student and date.');
+            setLoading('manualSubmitBtn', false);
+            return;
+        }
+
+        try {
+            const result = await apiPost('/attendance/manual', {
+                studentId, date, status
+            });
+
+            if (result && result.success) {
+                showAlert('manualAlert', 'success', `✅ Attendance marked for ${result.data.studentName}`);
+                document.getElementById('manualForm').reset();
+                document.getElementById('attendanceDate').value = todayISO();
+            } else {
+                showAlert('manualAlert', 'danger', result?.message || 'Failed to mark attendance.');
+            }
+        } catch (err) {
+            showAlert('manualAlert', 'danger', 'Server error.');
+        }
+
+        setLoading('manualSubmitBtn', false);
+    });
+
+    // Init
+    startWebcam();
+    loadStudents();
+</script>
+</body>
+</html>
